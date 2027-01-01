@@ -99,7 +99,6 @@ describe("source highlighting", () => {
 
 describe("deliverables and export", () => {
   const project = {
-    title: "Online shop ₹",
     ...groundAnalysis(
       raw({
         deliverables: [{ text: "Online shop", quote: "We need an online shop" }],
@@ -140,12 +139,10 @@ describe("deliverables and export", () => {
     expect(markdown).not.toContain("Who writes?");
   });
 
-  it("builds a PDF with Indian text and the rupee sign", async () => {
-    const { bytes, skipped } = await briefPdf(
-      { ...project, title: "फूलों की दुकान ₹50,000" },
-      async (name) => new Uint8Array(await readFile(`public/fonts/${name}.ttf`)),
-    );
-    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
-    expect(skipped).toBe(false);
+  it("builds a PDF with the rupee sign, and declines scripts it would garble", async () => {
+    const font = async (name: string) => new Uint8Array(await readFile(`public/fonts/${name}.ttf`));
+    const pdf = await briefPdf({ ...project, title: "Café shop ₹50,000 😀" }, font);
+    expect(new TextDecoder().decode(pdf?.slice(0, 5))).toBe("%PDF-");
+    expect(await briefPdf({ ...project, title: "फूलों की दुकान" }, font)).toBeNull();
   });
 });

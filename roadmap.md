@@ -1,3 +1,4 @@
 # Roadmap
 
-- [ ] Verify the full flow in the browser: analysis, edit, checklist, questions, export, delete
+- [x] Dashboard, analysis, brief editor, checklist, questions, saved projects, sign-in, exports
+- [ ] Confirm sign-up email, login and saving with a real account (waits on the owner signing up)

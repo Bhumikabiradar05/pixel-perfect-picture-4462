@@ -1,6 +1,3 @@
-// fontkit shapes Devanagari with generators that expect this global.
-import "regenerator-runtime/runtime";
-
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 
@@ -14,8 +11,7 @@ const SOFT = rgb(0.42, 0.39, 0.48);
 const PURPLE = rgb(0.43, 0.16, 0.82);
 const LINE = rgb(0.88, 0.86, 0.91);
 
-type Face = { font: PDFFont; has: (char: string) => boolean };
-type Style = { faces: Face[]; size: number; color: ReturnType<typeof rgb>; leading: number };
+type Style = { font: PDFFont; size: number; color: ReturnType<typeof rgb>; leading: number };
 
 async function loadFont(name: string) {
   const response = await fetch(`/fonts/${name}.ttf`);
@@ -23,60 +19,39 @@ async function loadFont(name: string) {
   return response.arrayBuffer();
 }
 
-const DEVANAGARI = /[\u0900-\u097F]/;
-
-/** Builds the brief as an A4 PDF. `skipped` is true when some letters have no font here. */
+/**
+ * Builds the brief as an A4 PDF, or returns null when it is written in a script
+ * the PDF fonts can't draw. Scripts such as Hindi also need letter shaping that
+ * pdf-lib lacks, so those briefs go through `printBrief` instead.
+ */
 export async function briefPdf(
   project: Pick<Project, "title" | "brief" | "deliverables" | "questions">,
   fetchFont: (name: string) => Promise<ArrayBuffer | Uint8Array> = loadFont,
-): Promise<{ bytes: Uint8Array<ArrayBuffer>; skipped: boolean }> {
+): Promise<Uint8Array<ArrayBuffer> | null> {
   const sections = briefDocument(project);
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   pdf.setTitle(project.title);
   pdf.setCreator("BriefReady");
 
-  const needsDevanagari = DEVANAGARI.test(JSON.stringify([project.title, sections]));
-  const load = async (weight: "Regular" | "Bold"): Promise<Face[]> => {
-    const names = [`NotoSans-${weight}`];
-    if (needsDevanagari) names.push(`NotoSansDevanagari-${weight}`);
-    return Promise.all(
-      names.map(async (name) => {
-        const font = await pdf.embedFont(await fetchFont(name), { subset: true });
-        const covered = new Set(font.getCharacterSet());
-        return { font, has: (char: string) => covered.has(char.codePointAt(0) ?? 0) };
-      }),
-    );
-  };
-  const [regular, bold] = await Promise.all([load("Regular"), load("Bold")]);
+  // Embedded whole: fontkit's subsetting drops most letters from these fonts.
+  const embed = async (name: string) => pdf.embedFont(await fetchFont(name));
+  const [regular, bold] = await Promise.all([embed("NotoSans-Regular"), embed("NotoSans-Bold")]);
 
-  let skipped = false;
+  const covered = new Set(regular.getCharacterSet());
+  const draws = (char: string) => covered.has(char.codePointAt(0) ?? 0);
+  const written = JSON.stringify([project.title, sections]).normalize("NFC");
+  if ([...written].some((char) => /[\p{L}\p{M}\p{N}]/u.test(char) && !draws(char))) return null;
+  /** Leaves out symbols the font lacks, such as emoji. */
+  const drawable = (text: string) => [...text.normalize("NFC")].filter(draws).join("");
 
-  /** Splits text into runs that one font can draw, leaving out what none can. */
-  const runs = (text: string, faces: Face[]) => {
-    const result: { font: PDFFont; text: string }[] = [];
-    for (const char of text) {
-      const last = result.at(-1);
-      // Keep spaces and joiners inside the current run so words shape correctly.
-      const face =
-        faces.find((f) => f.font === last?.font && f.has(char)) ?? faces.find((f) => f.has(char));
-      if (!face) {
-        if (/\p{L}/u.test(char)) skipped = true;
-        continue;
-      }
-      if (last && last.font === face.font) last.text += char;
-      else result.push({ font: face.font, text: char });
-    }
-    return result;
-  };
-  const widthOf = (text: string, style: Style) =>
-    runs(text, style.faces).reduce((w, r) => w + r.font.widthOfTextAtSize(r.text, style.size), 0);
+  const widthOf = (text: string, style: Style) => style.font.widthOfTextAtSize(text, style.size);
 
   const wrap = (text: string, style: Style, width: number) => {
     const lines: string[] = [];
     for (const paragraph of text.split(/\n+/)) {
       let current = "";
-      for (let word of paragraph.split(/\s+/).filter(Boolean)) {
+      for (let word of drawable(paragraph.replace(/\s+/g, " ")).split(" ").filter(Boolean)) {
         const candidate = current ? `${current} ${word}` : word;
         if (widthOf(candidate, style) <= width) {
           current = candidate;
@@ -98,10 +73,10 @@ export async function briefPdf(
     return lines;
   };
 
-  const title: Style = { faces: bold, size: 22, color: INK, leading: 29 };
-  const heading: Style = { faces: bold, size: 12.5, color: PURPLE, leading: 18 };
-  const body: Style = { faces: regular, size: 10.5, color: INK, leading: 16 };
-  const small: Style = { faces: regular, size: 9, color: SOFT, leading: 13.5 };
+  const title: Style = { font: bold, size: 22, color: INK, leading: 29 };
+  const heading: Style = { font: bold, size: 12.5, color: PURPLE, leading: 18 };
+  const body: Style = { font: regular, size: 10.5, color: INK, leading: 16 };
+  const small: Style = { font: regular, size: 9, color: SOFT, leading: 13.5 };
 
   let page: PDFPage = pdf.addPage([PAGE.width, PAGE.height]);
   let y = PAGE.height - PAGE.margin;
@@ -110,25 +85,18 @@ export async function briefPdf(
     page = pdf.addPage([PAGE.width, PAGE.height]);
     y = PAGE.height - PAGE.margin;
   };
-  const drawLine = (text: string, style: Style, x: number) => {
-    let cursor = x;
-    for (const run of runs(text, style.faces)) {
-      page.drawText(run.text, {
-        x: cursor,
-        y,
-        size: style.size,
-        font: run.font,
-        color: style.color,
-      });
-      cursor += run.font.widthOfTextAtSize(run.text, style.size);
-    }
-  };
   const write = (text: string, style: Style, indent = 0, onFirstLine?: () => void) => {
     wrap(text, style, CONTENT_WIDTH - indent).forEach((line, i) => {
       ensure(style.leading);
       y -= style.leading;
       if (i === 0) onFirstLine?.();
-      drawLine(line, style, PAGE.margin + indent);
+      page.drawText(line, {
+        x: PAGE.margin + indent,
+        y,
+        size: style.size,
+        font: style.font,
+        color: style.color,
+      });
     });
   };
 
@@ -190,19 +158,17 @@ export async function briefPdf(
   }
 
   const pages = pdf.getPages();
-  const footer = bold[0]?.font;
   pages.forEach((p, i) => {
-    if (!footer) return;
     const label = `${i + 1} / ${pages.length}`;
-    p.drawText("BriefReady", { x: PAGE.margin, y: 32, size: 8, font: footer, color: PURPLE });
+    p.drawText("BriefReady", { x: PAGE.margin, y: 32, size: 8, font: bold, color: PURPLE });
     p.drawText(label, {
-      x: PAGE.width - PAGE.margin - footer.widthOfTextAtSize(label, 8),
+      x: PAGE.width - PAGE.margin - bold.widthOfTextAtSize(label, 8),
       y: 32,
       size: 8,
-      font: footer,
+      font: bold,
       color: SOFT,
     });
   });
 
-  return { bytes: new Uint8Array(await pdf.save()), skipped };
+  return new Uint8Array(await pdf.save());
 }

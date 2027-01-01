@@ -37,7 +37,6 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
     setProgress({ requirements: 0, questions: 0, writingBrief: false });
     try {
       const projectId = await requestAnalysis(text.trim(), setProgress);
-      setText("");
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       const open = () => navigate({ to: "/projects/$projectId", params: { projectId } });
       if (router.state.location.pathname === "/new") {
@@ -49,6 +48,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
           action: { label: "Open", onClick: () => void open() },
         });
       }
+      setText("");
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Something went wrong. Try again.";
       setError(message);

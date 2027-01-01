@@ -90,13 +90,17 @@ function NewAnalysis() {
           aria-invalid={!!invalid}
           aria-describedby="client-request-count client-request-message"
           placeholder="Hi, we need a website for our shop. Customers should be able to…"
-          className="client-voice min-h-[45vh] resize-y rounded-none border-0 px-5 py-4 text-lg shadow-none focus-visible:ring-0 md:text-lg"
+          className={cn(
+            "client-voice resize-y rounded-none border-0 px-5 py-4 text-lg shadow-none focus-visible:ring-0 md:text-lg",
+            // Makes room for the progress below while an analysis runs.
+            progress ? "h-44 text-muted-foreground" : "min-h-[45vh]",
+          )}
         />
         <div className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3">
           <p
             id="client-request-count"
             className={cn(
-              "text-sm text-muted-foreground tabular-nums",
+              "text-sm text-muted-foreground",
               length > MAX_REQUEST_LENGTH && "font-semibold text-destructive",
             )}
           >

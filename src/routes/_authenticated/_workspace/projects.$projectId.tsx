@@ -36,6 +36,9 @@ import type { Project } from "@/lib/brief/schema";
 import { deliverFile } from "@/lib/browser";
 import { projectQuery } from "@/lib/queries";
 
+// Drops the icons on phones so the actions stay on one line.
+const EXPORT_BUTTON = "max-sm:px-3 max-sm:[&_svg]:hidden";
+
 const TABS = ["requirements", "brief", "checklist", "questions"] as const;
 
 export const Route = createFileRoute("/_authenticated/_workspace/projects/$projectId")({
@@ -137,7 +140,12 @@ function ProjectWorkspace({ project }: { project: Project }) {
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <CopyButton text={() => briefMarkdown(project)} label="Copy Markdown" disabled={dirty} />
+          <CopyButton
+            text={() => briefMarkdown(project)}
+            label="Copy Markdown"
+            disabled={dirty}
+            className={EXPORT_BUTTON}
+          />
           <DownloadPdf project={project} disabled={dirty} />
           <DeleteProject
             project={project}
@@ -162,11 +170,13 @@ function ProjectWorkspace({ project }: { project: Project }) {
               <TabsTrigger
                 key={value}
                 value={value}
-                className="h-9 gap-1.5 px-3 data-[state=active]:bg-card data-[state=active]:text-primary sm:px-4"
+                className="h-9 gap-1.5 px-2.5 data-[state=active]:bg-card data-[state=active]:text-primary sm:px-4"
               >
                 {label}
                 {count === null ? null : (
-                  <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums max-sm:hidden">
+                    {count}
+                  </span>
                 )}
               </TabsTrigger>
             ))}
@@ -251,15 +261,16 @@ function DownloadPdf({ project, disabled }: { project: Project; disabled: boolea
     try {
       // The PDF code is large, so it loads only when someone exports.
       const { briefPdf } = await import("@/lib/brief/pdf");
-      const { bytes, skipped } = await briefPdf(project);
-      await deliverFile(
-        new Blob([bytes], { type: "application/pdf" }),
-        exportFilename(project.title, "pdf"),
-      );
-      if (skipped) {
-        toast.warning(
-          "Some letters can't be shown in the PDF. Copy the Markdown to keep them all.",
+      const bytes = await briefPdf(project);
+      if (bytes) {
+        await deliverFile(
+          new Blob([bytes], { type: "application/pdf" }),
+          exportFilename(project.title, "pdf"),
         );
+      } else {
+        toast("Choose “Save as PDF” in the print window to keep this brief's letters intact.");
+        const { printBrief } = await import("@/lib/brief/print");
+        printBrief(project);
       }
     } catch (error) {
       console.error(error);
@@ -270,7 +281,7 @@ function DownloadPdf({ project, disabled }: { project: Project; disabled: boolea
   };
 
   return (
-    <Button onClick={download} disabled={busy || disabled}>
+    <Button onClick={download} disabled={busy || disabled} className={EXPORT_BUTTON}>
       {busy ? (
         <LoaderCircle className="animate-spin" aria-hidden="true" />
       ) : (

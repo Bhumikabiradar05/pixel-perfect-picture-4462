@@ -46,7 +46,7 @@ export function ChecklistTab({
                 checked={done}
                 onCheckedChange={(checked) => onToggle(id, checked === true)}
                 aria-label={text}
-                className="mt-0.5 size-5 rounded-md"
+                className="mt-0.5 size-5 rounded"
               />
               <span className="min-w-0 break-words">
                 <span

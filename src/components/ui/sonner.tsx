@@ -6,6 +6,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       className="toaster group"
+      style={{ fontFamily: "inherit" }}
       toastOptions={{
         classNames: {
           toast:
