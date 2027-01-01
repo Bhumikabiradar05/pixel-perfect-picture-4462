@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -27,4 +28,13 @@ use the editor.
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
+
 <!-- LOVABLE:END -->
+
+## Architecture
+
+- Signed-in pages live under `src/routes/_authenticated/_workspace/`: the outer layout owns the session gate, the inner one the navigation and the running analysis, so an analysis survives page changes.
+- AI output is never shown or stored raw. It passes through `groundAnalysis` in `src/lib/brief/grounding.ts`, because evidence rules must hold even when the model ignores its prompt.
+- Analysis is a streaming route (`src/routes/api/analyze.ts`), not a server function: long model calls need progress and an open connection. Other reads and writes are server functions in `src/lib/projects.functions.ts`.
+- One `projects` row holds a whole brief as JSON; dashboard counts are generated columns, so they can't drift from the saved data.
+- Both exports and the on-screen brief render from `briefDocument` in `src/lib/brief/document.ts`, so they always agree.
